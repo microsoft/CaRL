@@ -10,17 +10,22 @@ import pytest
 @pytest.fixture
 def local_model(tmp_path):
     from tokenizers import Tokenizer
-    from tokenizers.models import WordLevel
-    from tokenizers.pre_tokenizers import Whitespace
-    from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
+    from tokenizers.models import BPE
+    from tokenizers.pre_tokenizers import ByteLevel
+    from tokenizers.decoders import ByteLevel as ByteLevelDecoder
+    from transformers import Qwen2TokenizerFast, Qwen2Config, Qwen2ForCausalLM
     vocabulary = {"[PAD]": 0, "[UNK]": 1, "[BOS]": 2, "[EOS]": 3, "four": 4, "4": 5}
-    backend = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
-    backend.pre_tokenizer = Whitespace()
-    tokenizer = PreTrainedTokenizerFast(tokenizer_object=backend, pad_token="[PAD]",
-                                       bos_token="[BOS]", eos_token="[EOS]", unk_token="[UNK]")
+    for token in sorted(ByteLevel.alphabet()):
+        if token not in vocabulary:
+            vocabulary[token] = len(vocabulary)
+    backend = Tokenizer(BPE(vocabulary, merges=[], unk_token="[UNK]"))
+    backend.pre_tokenizer = ByteLevel(add_prefix_space=False)
+    backend.decoder = ByteLevelDecoder()
+    tokenizer = Qwen2TokenizerFast(tokenizer_object=backend, pad_token="[PAD]",
+                                  bos_token="[BOS]", eos_token="[EOS]", unk_token="[UNK]")
     tokenizer.chat_template = "{% for message in messages %}{{ message['role'] + ': ' + message['content'] + '\\n' }}{% endfor %}assistant: "
     model = Qwen2ForCausalLM(Qwen2Config(
-        vocab_size=6, hidden_size=8, intermediate_size=16, num_hidden_layers=1,
+        vocab_size=len(vocabulary), hidden_size=8, intermediate_size=16, num_hidden_layers=1,
         num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=8192,
         bos_token_id=2, eos_token_id=3, pad_token_id=0))
     path = tmp_path / "model"
